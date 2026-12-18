@@ -95,16 +95,23 @@ jobs:
         with:
           name: FileSpy-windows
           path: dist
-      - name: Create the release for this version, or refresh its files
+      - name: Create the release for a new version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python3 -c "import re, pathlib; print(re.search(r'^version = \"(.+?)\"', pathlib.Path('pyproject.toml').read_text(), re.M).group(1))")
           tag="v$version"
+          # A published release keeps its files: winget, Chocolatey and Scoop check them
+          # against fixed hashes. Raise the version in pyproject.toml to publish a new build.
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/FileSpy.exe dist/filespy-cli.exe --clobber
-          else
-            gh release create "$tag" dist/FileSpy.exe dist/filespy-cli.exe --target "$GITHUB_SHA" \
-              --title "FileSpy $version" \
-              --notes "FileSpy.exe opens the window. filespy-cli.exe is the command line. Built automatically from this commit; see the README for what it does and its limits."
+            echo "FileSpy $version is already released; its files stay as published."
+            exit 0
           fi
+          cd dist
+          zip_name="FileSpy-$version-windows-x64.zip"
+          zip -9 "$zip_name" FileSpy.exe filespy-cli.exe
+          sha256sum FileSpy.exe filespy-cli.exe "$zip_name" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$tag" FileSpy.exe filespy-cli.exe "$zip_name" SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "FileSpy $version" \
+            --notes "FileSpy.exe opens the window. filespy-cli.exe is the command line. $zip_name holds both. Built automatically from this commit; see the README for what it does and its limits."
